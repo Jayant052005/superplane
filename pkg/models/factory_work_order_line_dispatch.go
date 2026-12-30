@@ -862,6 +862,9 @@ func (o *FactoryWorkOrder) RetryLineStep(tx *gorm.DB, line *FactoryLine, stepInd
 			return nil, nil, startErr
 		}
 		if len(results) == 0 {
+			if err := target.Finish(tx, CanvasRunResultPassed); err != nil {
+				return nil, nil, err
+			}
 			return nil, started, nil
 		}
 		return results[0], append(started, lineStepExecutionResults(results...)...), nil
@@ -1423,7 +1426,14 @@ func (l *FactoryWorkOrderLineDispatch) startInitialStage(
 
 	for {
 		if stepIndex, found := l.FirstStepIndexForStage(stage.Key); found {
-			return l.startStage(tx, order, stepIndex, subscriptions)
+			results, err := l.startStage(tx, order, stepIndex, subscriptions)
+			if err != nil {
+				return nil, err
+			}
+			if len(results) == 0 {
+				return nil, l.Finish(tx, CanvasRunResultPassed)
+			}
+			return results, nil
 		}
 		if !stage.AutoAdvanceEnabled() {
 			return nil, l.Finish(tx, CanvasRunResultPassed)

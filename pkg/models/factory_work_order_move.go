@@ -273,6 +273,12 @@ func (o *FactoryWorkOrder) enterMoveDestination(tx *gorm.DB, dispatch *FactoryWo
 			if err != nil {
 				return err
 			}
+			if len(started) == 0 {
+				if err := dispatch.Finish(tx, CanvasRunResultPassed); err != nil {
+					return err
+				}
+				break
+			}
 			result.Started = append(result.Started, started...)
 			break
 		}

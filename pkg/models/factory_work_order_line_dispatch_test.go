@@ -172,6 +172,8 @@ func Test__FactoryLine__DispatchStage__ManualWorkWaitsWithoutAdmission(t *testin
 	dispatch, results, err := line.DispatchStage(db, order)
 	require.NoError(t, err)
 	require.Empty(t, results)
+	require.Equal(t, models.FactoryWorkOrderLineDispatchStateFinished, dispatch.State)
+	require.Equal(t, models.CanvasRunResultPassed, dispatch.Result)
 	require.Len(t, dispatch.Steps, 1)
 	require.Equal(t, "manual", dispatch.Steps[0].StartMode)
 	require.Equal(t, stage.Key, dispatch.CurrentStageKey)

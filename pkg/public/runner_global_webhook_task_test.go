@@ -102,6 +102,35 @@ func TestRunnerMoveTaskFromWebhookRunMovesOnlyTasksWaitingInItsStage(t *testing.
 	assert.Equal(t, models.FactoryWorkOrderExecutionStatusPending, started[0].Status)
 }
 
+func TestRunnerMoveTaskFromWebhookRunToManualStageFinishesDispatch(t *testing.T) {
+	server, _, order, dispatch, _ := moveTaskFixture(t)
+	db := database.DB(t.Context())
+	factory, err := models.FindFactory(db, order.OrganizationID, order.FactoryID)
+	require.NoError(t, err)
+	key := factory.WorkOrderKey(order.Number)
+	dispatch.Steps[2].StartMode = "manual"
+	require.NoError(t, db.Model(dispatch).Update("steps", dispatch.Steps).Error)
+
+	waitInStage(t, dispatch, "custom-wait")
+	token := noTaskRunnerToken(t, order, "custom-wait")
+
+	rec := runnerRequest(t, server, http.MethodPost, token, "/api/v1/runner/task/attach", `{"task":"`+key+`"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec = runnerRequest(t, server, http.MethodPost, token, "/api/v1/runner/task/move", `{"task":"`+key+`","stage":"custom-review"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	require.NoError(t, db.First(dispatch, "id = ?", dispatch.ID).Error)
+	assert.False(t, dispatch.IsActive(), "moving into a manual-only stage must not leave the dispatch active")
+	assert.Equal(t, models.FactoryWorkOrderLineDispatchStateFinished, dispatch.State)
+	assert.Equal(t, models.CanvasRunResultPassed, dispatch.Result)
+	assert.Equal(t, "custom-review", dispatch.CurrentStageKey)
+
+	var started []models.FactoryWorkOrderExecution
+	require.NoError(t, db.Where("line_dispatch_id = ? AND step_index = 2", dispatch.ID).Find(&started).Error)
+	assert.Empty(t, started)
+}
+
 func TestRunnerMoveTaskFromManualTaskRunMovesItsWaitingTask(t *testing.T) {
 	server, _, order, dispatch, _ := moveTaskFixture(t)
 	db := database.DB(t.Context())
